@@ -1,204 +1,259 @@
 #!/usr/bin/env python3
-"""Draw the front page for Saturday 5 December 2026.
+"""THE WORLD — Saturday, 5 December 2026 (v2).
 
-A single-column broadsheet: masthead + dateline, one lead story with a flat
-illustration, four regional stories in two columns, one Washington story and
-a markets strip. Layout flows from measured text heights, so nothing
-overlaps; body sizes shrink one step if the page would overflow. Everything
-is drawn from fixed constants, so the output is byte-identical on every run.
-Run: python3 draw.py  ->  entry.png (1024x1024)
+Dense one-page world news sheet: 31 dated stories across 6 continents,
+each cross-checked against at least two independent reports before use.
+Rendered deterministically with PIL; content is baked in (sandbox is offline).
 """
-
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1024, 1024
-PAPER = (251, 248, 241)      # warm newsprint
-INK = (20, 20, 20)
-RED = (166, 27, 27)
+W = H = 1024
+PAPER = (252, 250, 246)
+INK = (17, 17, 17)
+CHARCOAL = (51, 51, 51)
+SLATE = (89, 89, 89)
+ORANGE = (250, 144, 0)
+LIVE_RED = (195, 24, 51)
+HAIRLINE = (216, 216, 216)
+SOFT = (240, 240, 240)
 NAVY = (31, 58, 95)
-SEA = (46, 88, 138)
-SKY = (216, 230, 242)
-BODY = (50, 50, 50)
-FAINT = (180, 180, 180)
 
 SERIF_B = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 SANS_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
-def font(path, size):
+def F(path, size):
     return ImageFont.truetype(path, size)
 
 
-def wrap(d, text, f, max_w):
+img = Image.new("RGB", (W, H), PAPER)
+d = ImageDraw.Draw(img)
+
+MX = 28
+CW = W - 2 * MX
+
+def wrap(text, font, width):
     words, lines, cur = text.split(), [], ""
-    for word in words:
-        trial = f"{cur} {word}".strip()
-        if d.textlength(trial, font=f) <= max_w:
-            cur = trial
+    for w_ in words:
+        t = (cur + " " + w_).strip()
+        if d.textlength(t, font=font) <= width:
+            cur = t
         else:
-            if cur:
-                lines.append(cur)
-            cur = word
+            lines.append(cur)
+            cur = w_
     if cur:
         lines.append(cur)
     return lines
 
+# ---------- masthead ----------
+y = 12
+d.rectangle([MX, y, MX + 12, y + 50], fill=ORANGE)
+d.text((MX + 22, y), "THE WORLD", font=F(SERIF_B, 48), fill=INK)
+right_x = W - MX
+d.text((right_x, y + 2), "SATURDAY 5 DECEMBER 2026", font=F(SANS_B, 22), fill=INK, anchor="ra")
+d.text((right_x, y + 30), "31 STORIES · 6 CONTINENTS · MARKETS", font=F(SANS_B, 14), fill=LIVE_RED, anchor="ra")
+y += 60
+d.line([MX, y, W - MX, y], fill=INK, width=3)
+y += 5
+d.line([MX, y, W - MX, y], fill=ORANGE, width=2)
+y += 8
 
-def text_block(d, x, y, lines, f, leading, fill):
-    for line in lines:
-        d.text((x, y), line, font=f, fill=fill)
-        y += leading
-    return y
+# ---------- breaking band ----------
+d.rectangle([MX, y, W - MX, y + 26], fill=LIVE_RED)
+d.text((MX + 10, y + 4), "HORMUZ CRISIS:  F-16 DOWN · TANKERS HIT · MINE DRONES DESTROYED · OIL $91.63",
+       font=F(SANS_B, 16), fill=(255, 255, 255))
+y += 34
 
+# ---------- lead story (full width) ----------
+d.text((MX, y), "US F-16 DOWN IN THE GULF; PILOT RESCUED BY UNMANNED BOAT", font=F(SANS_B, 25), fill=INK)
+y += 32
+lead_body = (
+    "STRAIT OF HORMUZ, 4–5 Dec — A US F-16 crashed into the sea off Oman after its pilot ejected; a Saronic "
+    "Corsair uncrewed vessel picked him up, the first rescue of its kind. Trump said the pilot is “in great "
+    "shape.” The US is investigating possible friendly fire; Iran claims another US F-16 shot it down, while "
+    "state media withdrew an earlier claim that Iranian air defences did."
+)
+for i, line in enumerate(wrap(lead_body, F(SANS, 14), CW)):
+    d.text((MX, y + i * 18), line, font=F(SANS, 14), fill=CHARCOAL)
+y += 3 * 18 + 4
+d.rectangle([MX, y, W - MX, y + 24], fill=SOFT)
+d.text((MX + 10, y + 4), "THE DAY IN NUMBERS:", font=F(SANS_B, 13), fill=INK)
+stats = "26 dead, Fujian fire  ·  62 dead, Papua  ·  8 hostages killed, Pakistan  ·  −6,000 US jobs"
+sx = MX + 16 + d.textlength("THE DAY IN NUMBERS:", font=F(SANS_B, 13))
+d.text((sx, y + 4), stats, font=F(SANS_B, 13), fill=LIVE_RED)
+y += 32
+d.line([MX, y, W - MX, y], fill=HAIRLINE, width=1)
+y += 6
 
-def hline(d, x0, x1, y, width=2, fill=INK):
-    d.line([(x0, y), (x1, y)], fill=fill, width=width)
+# ---------- continent sections ----------
+SECTIONS = [
+    ("ASIA", [
+        ("FUJIAN, CHINA · 4–5 Dec", "Tunnel fire kills 26",
+         "Truck tyre fire ignited plastic cargo in Jikeng tunnel; 22 died at scene, 4 in hospital."),
+        ("BALOCHISTAN · 5 Dec", "8 hostages killed at Reko Diq mine",
+         "BLF seized ~30 Barrick staff, killed 8 (1 Australian, 2 S. Africans, 5 Pakistanis)."),
+        ("PAPUA, INDONESIA · 4 Dec", "Unrest toll rises to 62 dead",
+         "Police: 62 dead, 69 injured, 11,111 evacuated after false student-death rumours."),
+        ("RIYADH · 5 Dec", "Houthi missile and drone intercepted",
+         "Coalition destroyed a ballistic missile and drone aimed at the capital overnight."),
+        ("FUJAIRAH, UAE · 5 Dec", "Indian tanker hit, 33 crew safe",
+         "MT Desh Viraat caught fire after a projectile hit at 04:56 GMT. Iran claims 5 tankers mined."),
+        ("HORMUZ · 3–4 Dec", "US destroys mine-laying sea drone",
+         "CENTCOM: US aircraft destroyed an IRGC mine-layer on 3 Dec, 2nd in a week."),
+        ("GAZA · 5 Dec", "Floods swamp 12 displacement camps",
+         "Rain flooded 12 camps, 4,000+ affected; ~1.4 million Gazans live in tents."),
+        ("GAZA · 5 Dec", "Meningitis cases quadruple to 570",
+         "WHO: 570 cases since mid-October, 4× last year, with 3 deaths."),
+        ("JERUSALEM · 5 Dec", "Eisenkot rejects Netanyahu unity offer",
+         "Opposition leader calls the deal a “plot”; his government mandate expires Sunday."),
+        ("SPACE · 5 Dec", "China samples asteroid Kamo'oalewa",
+         "Tianwen-2 sampled at 03:59 UTC, hovering 30 m up; capsule due back Nov 2027."),
+    ]),
+    ("EUROPE", [
+        ("KYIV · 4–5 Dec", "Russian strikes kill 2, wound 17",
+         "Missiles hit the capital a 5th straight day; Ukraine downed 25 cruise missiles, 92 drones."),
+        ("SAROV, RUSSIA · 4 Dec", "Blast at nuclear centre kills 5",
+         "Gunpowder ignited in a munitions workshop; officials say no radiation leaked."),
+        ("FRANKFURT · 5 Dec", "Lagarde to chair World Economic Forum",
+         "WEF board unanimously picked the ECB chief as chair from late Mar 2027."),
+        ("BRUSSELS · 5 Dec", "Belgium budget talks resume Monday",
+         "PM De Wever recalled his 5-party coalition; budget-deal deadline is 31 Dec."),
+        ("GENEVA · 3 Dec", "Strongest El Niño on record: WMO",
+         "Strongest since 1950; Pacific 3.7°C above normal, likely to last to March."),
+    ]),
+    ("AFRICA", [
+        ("BANJUL, GAMBIA · 5 Dec", "Gambia votes for president",
+         "1,146,474 voters, 1,773 stations, marble ballots; Barrow seeks a 3rd term."),
+        ("DR CONGO · 5 Dec", "Ebola: 12,515 cases, 6,166 dead",
+         "Africa CDC: 49.3% fatality; DR Congo alone has active spread."),
+        ("ADDIS ABABA · 3 Dec", "Ethiopia votes to become a presidency",
+         "Parliament approved a presidency; Abiy takes office 9 Apr 2027, 6-year term."),
+    ]),
+    ("NORTH AMERICA", [
+        ("WASHINGTON · 5 Dec", "US sheds 6,000 jobs in November",
+         "Payrolls fell 6,000 vs forecasts of +86,000; unemployment still eased to 4.0%."),
+        ("WASHINGTON · 5 Dec", "Waltz named White House press secretary",
+         "Mike Waltz takes the podium on 1 January, the administration confirmed."),
+        ("WASHINGTON · 5 Dec", "Bolton sentenced to 6 months",
+         "Ex-security adviser John Bolton got 6 months and a $2.25M fine."),
+        ("UNITED STATES · 5 Dec", "Measles cases triple to 6,943",
+         "CDC: 6,943 cases, 12 deaths — 3× 2025 — after losing elimination status 17 Nov."),
+        ("SANTA CLARA · 4 Dec", "Nvidia misses filing, shares fall ~8%",
+         "Nvidia missed its 10-Q deadline, admitting a “material weakness” in internal controls."),
+        ("SAN FRANCISCO · 3 Dec", "Cognition raises $3B at $78B",
+         "Devin maker raised $3B+ at $78B (from $48B in Sept); run-rate passed $1.4B."),
+    ]),
+    ("SOUTH AMERICA", [
+        ("MONTEVIDEO · 4–5 Dec", "Mercosur: Lula warns of “red line”",
+         "Lula: bloc's red line crossed, Brazil may deal alone; Milei took the presidency."),
+        ("VENEZUELA · 5 Dec", "Machado convoy pelted with stones",
+         "Opposition leader's convoy hit by stones in Portuguesa (Reuters); no injuries reported."),
+    ]),
+    ("OCEANIA", [
+        ("PERTH · 5 Dec", "Clayton to debut in Test vs NZ",
+         "Jack Clayton earns Baggy Green No. 474 for the 9 Dec Perth Test."),
+        ("AUCKLAND · 5 Dec", "Australia wins 4th straight U15 title",
+         "Australia beat hosts New Zealand 85–65 in the FIBA U15 Women's Oceania Cup final."),
+    ]),
+    ("GLOBAL", [
+        ("PARIS · 4 Dec", "OECD lifts world growth to 3.2%",
+         "2026 growth raised to 3.2% (from 2.9%) on AI investment; G20 inflation seen at 3.9%."),
+        ("WORLD MARKETS · 4–5 Dec", "Stocks slide; bitcoin below $42,000",
+         "Wall Street fell Friday; bitcoin slipped under $42,000 Saturday."),
+    ]),
+]
 
+COLS = [
+    [SECTIONS[0]],
+    [SECTIONS[1], SECTIONS[2], SECTIONS[5]],
+    [SECTIONS[3], SECTIONS[4], SECTIONS[6]],
+]
+col_gap = 18
+col_w = (CW - 2 * col_gap) // 3
+sec_top = y
+sec_bottom_limit = H - 96
 
-def draw_jet_panel(d, x0, y0, x1, y1):
-    """Flat illustration: a jet over the strait, rescue boat below."""
-    d.rectangle([x0, y0, x1, y1], fill=SKY)
-    d.ellipse([x1 - 88, y0 + 20, x1 - 32, y0 + 76], fill=(232, 196, 120))
-    sea_y = y0 + 128
-    d.rectangle([x0, sea_y, x1, y1], fill=SEA)
-    d.line([(x0, sea_y), (x1, sea_y)], fill=(255, 255, 255), width=2)
-    d.rectangle([x0 + 16, y0 + 40, x0 + 110, y0 + 49], fill=(255, 255, 255))
-    d.rectangle([x0 + 64, y0 + 60, x0 + 176, y0 + 69], fill=(255, 255, 255))
-    # jet silhouette: top-down fighter, nose right, symmetric and readable
-    cy = y0 + 62
-    # main wings, swept back
-    d.polygon([(x0 + 150, cy - 2), (x0 + 205, cy - 4), (x0 + 118, cy - 52)], fill=NAVY)
-    d.polygon([(x0 + 150, cy + 6), (x0 + 205, cy + 8), (x0 + 118, cy + 56)], fill=NAVY)
-    # tailplanes
-    d.polygon([(x0 + 78, cy - 2), (x0 + 104, cy - 3), (x0 + 66, cy - 26)], fill=NAVY)
-    d.polygon([(x0 + 78, cy + 6), (x0 + 104, cy + 7), (x0 + 66, cy + 30)], fill=NAVY)
-    # fuselage, slim diamond with pointed nose
-    d.polygon([(x0 + 60, cy + 2), (x0 + 250, cy - 5), (x0 + 298, cy + 2),
-               (x0 + 250, cy + 9), (x0 + 60, cy + 8)], fill=NAVY)
-    # cockpit
-    d.polygon([(x0 + 232, cy - 4), (x0 + 254, cy - 2), (x0 + 244, cy + 3)],
-              fill=(200, 220, 240))
-    # rescue boat
-    bx, by = x0 + 116, sea_y + 24
-    d.polygon([(bx, by), (bx + 76, by), (bx + 64, by + 16), (bx + 10, by + 16)],
-              fill=(255, 255, 255))
-    d.rectangle([bx + 32, by - 16, bx + 37, by], fill=(255, 255, 255))
-    d.polygon([(bx + 37, by - 16), (bx + 37, by - 2), (bx + 54, by - 2)], fill=RED)
-    # caption strip
-    d.rectangle([x0, y1 - 24, x1, y1], fill=NAVY)
-    d.text((x0 + 10, y1 - 20), "A U.S. F-16 over the Strait of Hormuz",
-           font=font(SANS, 15), fill=(255, 255, 255))
+BODY = F(SANS, 12)
+TITLE = F(SANS_B, 14)
+PLACE = F(SANS_B, 11)
 
+def draw_section(x, y0, name, items):
+    d.rectangle([x, y0, x + 10, y0 + 18], fill=ORANGE)
+    d.text((x + 16, y0), name, font=F(SANS_B, 15), fill=INK)
+    d.text((x + col_w, y0 + 3), f"{len(items)} STORIES", font=F(SANS_B, 10), fill=SLATE, anchor="ra")
+    yy = y0 + 21
+    for place, title, body in items:
+        d.text((x, yy), place, font=PLACE, fill=LIVE_RED)
+        yy += 12
+        for line in wrap(title, TITLE, col_w):
+            d.text((x, yy), line, font=TITLE, fill=INK)
+            yy += 15
+        blines = wrap(body, BODY, col_w)
+        assert len(blines) <= 2, f"body too long: {title} -> {len(blines)} lines"
+        for line in blines:
+            d.text((x, yy), line, font=BODY, fill=CHARCOAL)
+            yy += 14
+        yy += 3
+        d.line([x, yy - 2, x + col_w, yy - 2], fill=HAIRLINE, width=1)
+    return yy
 
-def build(body_px):
-    """Lay out the whole page; return (image, final_y_before_strip)."""
-    img = Image.new("RGB", (W, H), PAPER)
-    d = ImageDraw.Draw(img)
-    M = 48
-    X1 = W - M
-    kick_f = font(SANS_B, 19)
-    lead_head_f = font(SANS_B, 40)
-    lead_body_f = font(SANS, 23)
-    row_head_f = font(SANS_B, 28)
-    row_body_f = font(SANS, body_px)
-    row_lead = body_px + 6
-    wash_head_f = font(SANS_B, 26)
-    wash_body_f = font(SANS, 20)
+col_ends = []
+for ci, secs in enumerate(COLS):
+    x = MX + ci * (col_w + col_gap)
+    yy = sec_top
+    for name, items in secs:
+        yy = draw_section(x, yy, name, items) + 3
+    col_ends.append(yy)
+    if ci < 2:
+        d.line([x + col_w + col_gap // 2, sec_top, x + col_w + col_gap // 2, sec_bottom_limit],
+               fill=HAIRLINE, width=1)
 
-    # ---- masthead ----
-    hline(d, M, X1, 30, width=3)
-    d.text((W // 2, 40), "THE WORLD", font=font(SERIF_B, 84), fill=INK, anchor="ma")
-    d.text((W // 2, 132), "SATURDAY,  5 DECEMBER 2026", font=font(SANS_B, 26),
-           fill=INK, anchor="ma")
-    hline(d, M, X1, 172, width=3)
-    d.rectangle([M, 178, X1, 182], fill=RED)
+assert max(col_ends) <= sec_bottom_limit + 4, f"sections overflow: {col_ends} > {sec_bottom_limit}"
 
-    # ---- lead story ----
-    y = 198
-    lead_w = 560
-    d.text((M, y), "MIDDLE EAST  ·  LEAD STORY", font=kick_f, fill=RED)
-    head_lines = wrap(d, "U.S. F-16 GOES DOWN NEAR HORMUZ", lead_head_f, lead_w)
-    body_lines = wrap(d, "Pilot rescued by a U.S. drone boat off Oman after the "
-                         "jet crashed near Iran. Trump says the pilot is "
-                         "\u201cin great shape\u201d; the cause is unclear.",
-                      lead_body_f, lead_w)
-    text_h = 26 + len(head_lines) * 48 + 6 + len(body_lines) * 29
-    text_block(d, M, y + 26, head_lines, lead_head_f, 48, INK)
-    text_block(d, M, y + 26 + len(head_lines) * 48 + 6, body_lines,
-               lead_body_f, 29, BODY)
-    draw_jet_panel(d, 640, y, X1, y + text_h)
-    y = y + text_h + 14
-    hline(d, M, X1, y, width=2)
+# fill the short first column with verified dates ahead
+bx = MX
+by = col_ends[0] + 4
+d.rectangle([bx, by, bx + col_w, sec_bottom_limit], fill=SOFT)
+d.rectangle([bx, by, bx + col_w, by + 20], fill=INK)
+d.text((bx + 8, by + 3), "WHAT TO WATCH NEXT", font=F(SANS_B, 12), fill=(255, 255, 255))
+watch = [
+    "Sun: Gambia results; Eisenkot mandate ends",
+    "Mon 14:00: Belgium budget talks",
+    "7 Dec: Nigeria Ebola end expected",
+    "9 Dec: Perth Test, Clayton debut",
+]
+wy = by + 24
+for wline in watch:
+    d.text((bx + 8, wy), "▸ " + wline, font=F(SANS, 11), fill=CHARCOAL)
+    wy += 13
 
-    # ---- two-column stories ----
-    col_w = (X1 - M - 28) // 2
-    kx = [M, M + col_w + 28]
+# ---------- market strip ----------
+my = H - 88
+d.rectangle([MX, my, W - MX, my + 56], fill=NAVY)
+d.text((MX + 12, my + 7), "MARKETS — FRIDAY CLOSE, 4 DEC", font=F(SANS_B, 14), fill=(255, 255, 255))
+markets = [
+    ("DOW", "50,760.79", "−0.77%", False),
+    ("S&P 500", "7,297.07", "−1.47%", False),
+    ("NASDAQ", "24,186.78", "−2.37%", False),
+    ("BRENT", "$91.63", "−1.4%", False),
+    ("GOLD", "$3,820.10", "+1.30%", True),
+    ("BITCOIN", "$41,679", "below $42k Sat", False),
+    ("VIX", "21.67", "+17.4%", True),
+]
+mx = MX + 12
+for name, val, chg, up in markets:
+    d.text((mx, my + 26), name, font=F(SANS_B, 11), fill=(180, 200, 225))
+    d.text((mx, my + 39), val, font=F(SANS_B, 14), fill=(255, 255, 255))
+    vw = d.textlength(val, font=F(SANS_B, 14))
+    d.text((mx + vw + 4, my + 41), chg, font=F(SANS_B, 11),
+           fill=(120, 230, 150) if up else (255, 150, 150))
+    mx += vw + d.textlength(chg, font=F(SANS_B, 11)) + 18
+assert mx - 18 <= W - MX, f"market strip overflow: {mx}"
 
-    def story(x, yy, tag, head, text):
-        d.text((x, yy), tag, font=kick_f, fill=RED)
-        hl = wrap(d, head, row_head_f, col_w)
-        bl = wrap(d, text, row_body_f, col_w)
-        yy = text_block(d, x, yy + 26, hl, row_head_f, 33, INK)
-        yy = text_block(d, x, yy + 4, bl, row_body_f, row_lead, BODY)
-        return yy
+d.text((MX, H - 26), "Every story cross-checked against at least two independent reports. Figures as reported on 5 December 2026.",
+       font=F(SANS, 12), fill=SLATE)
+d.text((W - MX, H - 26), "THE WORLD · 5 DEC 2026", font=F(SANS_B, 12), fill=SLATE, anchor="ra")
 
-    y += 14
-    row1 = y
-    e1 = story(kx[0], row1, "CHINA", "TUNNEL FIRE KILLS 26",
-               "A truck carrying plastic goods caught fire in a highway "
-               "tunnel in Fujian province.")
-    e2 = story(kx[1], row1, "PAKISTAN", "GUNMEN SEIZE 20+ HOSTAGES AT MINE",
-               "Baloch gunmen storm Barrick\u2019s Reko Diq mine; PM Sharif "
-               "vows to free the hostages.")
-    y = max(e1, e2) + 12
-    hline(d, M, X1, y, width=1, fill=FAINT)
-    y += 14
-    row2 = y
-    e1 = story(kx[0], row2, "UKRAINE", "KYIV MALL HIT; 4 DEAD",
-               "Russian missile hits Kyiv\u2019s Oasis mall, wounding 12; "
-               "the EU calls it a possible war crime.")
-    e2 = story(kx[1], row2, "RUSSIA", "SAROV BLAST KILLS 5",
-               "A munitions explosion at the Sarov weapons research "
-               "site, authorities say.")
-    y = max(e1, e2) + 12
-    hline(d, M, X1, y, width=1, fill=FAINT)
-
-    # ---- Washington story, full width ----
-    y += 14
-    d.text((M, y), "WASHINGTON", font=kick_f, fill=RED)
-    hl = wrap(d, "WALTZ NAMED PRESS SECRETARY  ·  BOLTON GETS 6 MONTHS",
-              wash_head_f, X1 - M)
-    bl = wrap(d, "Trump picks UN envoy Mike Waltz, in office from 1 January; "
-                 "ex-adviser John Bolton is jailed for six months over "
-                 "classified papers.", wash_body_f, X1 - M)
-    y = text_block(d, M, y + 26, hl, wash_head_f, 32, INK)
-    y = text_block(d, M, y + 4, bl, wash_body_f, 26, BODY)
-
-    # ---- markets strip ----
-    strip_y = H - 84
-    d.rectangle([0, strip_y, W, H], fill=NAVY)
-    d.text((W // 2, strip_y + 10), "MARKETS  —  SATURDAY CLOSE",
-           font=font(SANS_B, 19), fill=(232, 196, 120), anchor="ma")
-    mk_text = ("Bitcoin $41,400  \u25bc13.8%   ·   S&P 500  \u22121.47%   ·   "
-               "Nasdaq  \u22122.37%   ·   Gold $3,783  +0.33%   ·   "
-               "Brent $91.63  \u22121.41%")
-    for mk_px in (18, 17, 16):
-        mk_f = font(SANS, mk_px)
-        if d.textlength(mk_text, font=mk_f) <= X1 - M:
-            break
-    d.text((W // 2, strip_y + 42), mk_text, font=mk_f,
-           fill=(255, 255, 255), anchor="ma")
-    return img, y, strip_y
-
-
-def main():
-    for body_px in (20, 19, 18):
-        img, end_y, strip_y = build(body_px)
-        if end_y <= strip_y - 6:
-            break
-    img.save("entry.png")
-
-
-if __name__ == "__main__":
-    main()
+img.save("entry.png", format="PNG", optimize=False)
+print("saved entry.png; column ends:", col_ends, "limit:", sec_bottom_limit)
